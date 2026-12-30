@@ -1,0 +1,51 @@
+<!doctype html><html lang="tr"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>YÖKDİL Kelime Çalış: Kart, Test ve Günlük Tekrar | YÖKDİL Pusula</title>
+<meta name="description" content="YÖKDİL kelimelerini kartlarla çalış, anlam, cümle ve eşleştirme testleri çöz, günlük tekrarla unutma. Üyelik yok.">
+<link rel="canonical" href="https://cikmiskelimeler.com.tr/calis.html">
+<meta property="og:title" content="YÖKDİL Kelime Çalış: Kart, Test ve Günlük Tekrar | YÖKDİL Pusula"><meta property="og:description" content="YÖKDİL kelimelerini kartlarla çalış, anlam, cümle ve eşleştirme testleri çöz, günlük tekrarla unutma. Üyelik yok.">
+<meta property="og:type" content="website"><meta property="og:url" content="https://cikmiskelimeler.com.tr/calis.html">
+<meta property="og:image" content="https://cikmiskelimeler.com.tr/paylas.png"><meta property="og:locale" content="tr_TR"><meta property="og:site_name" content="YÖKDİL Pusula">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#F6F6FB" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0F0E22" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="YÖKDİL Pusula">
+<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" type="image/png" sizes="192x192" href="/favicon.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="manifest" href="/manifest.json">
+<link rel="preload" href="/assets/f/onest-regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/style.css?v=570a10b3">
+<script>(function(){try{var t=localStorage.getItem('cktheme');if(t==='dark'||(!t&&matchMedia('(prefers-color-scheme:dark)').matches))document.documentElement.setAttribute('data-theme','dark');}catch(e){}})();</script>
+<meta name="google-adsense-account" content="ca-pub-3478911550579842"></head><body><header><div class="nav wrap"><a class="brand" href="/"><img src="/logo192.png" width="34" height="34" alt="">YÖKDİL Pusula</a>
+<nav class="links" id="menu"><a href="/calis.html" aria-current=page>Çalış</a><a href="/kelimeler.html">Kelimeler</a><a href="/baglaclar.html">Bağlaçlar</a><a href="/yokdil-rehberi.html">Rehber</a><a href="#notlar" data-not>Notlarım</a></nav>
+<div class="nav-right"><button class="ikd" id="themeBtn" aria-label="Koyu ya da açık tema"><span class="ik ik-moon " aria-hidden="true"></span></button>
+<a class="dugme kucuk" href="https://play.google.com/store/apps/details?id=com.yokdilappnew" target="_blank" rel="noopener">İndir</a>
+<button class="ikd menubtn" id="menuBtn" aria-label="Menü" aria-expanded="false" aria-controls="menu"><span class="ik ik-list " aria-hidden="true"></span></button></div></div></header><main><div class="calis" id="calis" data-play="https://play.google.com/store/apps/details?id=com.yokdilappnew"><noscript>Çalışma ekranı için JavaScript açık olmalı. Kelime listelerini <a href="/kelimeler.html">buradan</a> okuyabilirsin.</noscript></div></main><div class="drawerwrap" id="drawerwrap"><div class="scrim" id="scrim" onclick="closeNotes()"></div>
+<aside class="drawer" id="drawer">
+ <div class="rz" id="rz"></div>
+ <div class="dhead"><span class="t">Notlarım</span>
+   <div class="dh-actions"><span class="mx" onclick="toggleMax()" title="Büyüt / küçült">⛶</span><span class="x" onclick="closeNotes()">×</span></div></div>
+ <div class="tabs"><button id="tabW" class="on" onclick="setTab('w')">Yaz</button><button id="tabD" onclick="setTab('d')">Çiz</button></div>
+ <div class="tools" id="toolsW">
+   <select id="ff" onchange="cmd('fontName',this.value)" title="Yazı tipi"><option value="Onest">Onest</option><option value="Georgia">Serif</option><option value="Courier New">Mono</option><option value="Comic Sans MS">El yazısı</option></select>
+   <select id="blk" onchange="cmd('formatBlock',this.value)" title="Stil / başlık"><option value="P">Normal</option><option value="H1">Başlık 1</option><option value="H2">Başlık 2</option></select>
+   <select id="fs" onchange="cmd('fontSize',this.value)" title="Boyut"><option value="2">Küçük</option><option value="3" selected>Orta</option><option value="5">Büyük</option><option value="7">Dev</option></select>
+   <span class="sep"></span>
+   <button onclick="cmd('bold')" title="Kalın"><b>B</b></button><button onclick="cmd('italic')" title="İtalik"><i>I</i></button>
+   <button onclick="cmd('underline')" title="Altı çizili"><u>U</u></button><button onclick="cmd('strikeThrough')" title="Üstü çizili"><s>S</s></button>
+   <span class="sep"></span>
+   <button onclick="cmd('insertUnorderedList')" title="Madde">•</button><button onclick="cmd('insertOrderedList')" title="Numaralı">1.</button><button onclick="addTodo()" title="Yapılacak">☑</button>
+   <span class="sep"></span>
+   <button onclick="cmd('justifyLeft')" title="Sola">←</button><button onclick="cmd('justifyCenter')" title="Ortala">≡</button><button onclick="cmd('justifyRight')" title="Sağa">→</button>
+   <span class="sep"></span>
+   <span id="swT" title="Yazı rengi"></span><span id="swH" title="Fosforlu vurgu"></span>
+   <span class="sep"></span>
+   <select id="paper" onchange="setPaper(this.value)" title="Kağıt"><option value="plain">Düz</option><option value="lined">Çizgili</option><option value="grid">Kareli</option><option value="dots">Noktalı</option></select>
+   <button onclick="cmd('removeFormat')" title="Biçimi temizle">⌫</button>
+ </div>
+ <div class="tools" id="toolsD" style="display:none">
+   <span id="swD"></span><span class="brush" id="brD"></span><button id="erB" onclick="toggleEraser()">Silgi</button>
+ </div>
+ <div class="surface" id="surf"><div class="ed" id="ed" contenteditable="true" data-ph="Çalışırken not al… başlık koy, renklendir, liste yap, çiz"></div><canvas id="cv" style="display:none"></canvas></div>
+ <div class="dmeta"><span id="wc">0 kelime</span><span class="saved">Bu cihazda kayıtlı</span></div>
+ <div class="dfoot"><button class="pdf" onclick="dlPDF()">PDF indir</button><button class="clr" onclick="clearCur()">Temizle</button></div>
+</aside></div><footer><div class="wrap foot"><div><b>YÖKDİL Pusula</b><p>Bağımsız bir çalışma aracıdır. ÖSYM ya da başka bir resmî kurumla bağı yoktur.</p></div>
+<nav><a href="/yokdil-saglik-kelimeleri.html">Sağlık kelimeleri</a><a href="/yokdil-sosyal-kelimeleri.html">Sosyal kelimeleri</a><a href="/yokdil-fen-kelimeleri.html">Fen kelimeleri</a><a href="/baglaclar.html">Bağlaçlar</a><a href="/yokdil-rehberi.html">YÖKDİL 2027 rehberi</a></nav>
+<nav><a href="/gizlilik.html">Gizlilik</a><a href="/kullanim-sartlari.html">Kullanım şartları</a><a href="mailto:destekcikmis@gmail.com">destekcikmis@gmail.com</a></nav></div></footer><script src="/assets/app.js?v=570a10b3"></script><script src="/assets/kelimeler.js?v=570a10b3"></script><script src="/assets/calis.js?v=570a10b3"></script></body></html>

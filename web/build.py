@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Çıkmış Kelimeler statik site üretici."""
-import json, os, shutil, html, datetime
+"""YÖKDİL Pusula sitesi: statik sayfa üretici. Çıktı: dist/"""
+import json, os, shutil, html, datetime, hashlib
 
 ROOT=os.path.dirname(os.path.abspath(__file__))
 REPO=os.path.dirname(ROOT)
@@ -8,66 +8,75 @@ DIST=os.path.join(REPO,'dist')
 BASE='https://cikmiskelimeler.com.tr'
 PLAY='https://play.google.com/store/apps/details?id=com.yokdilappnew'
 MAIL='destekcikmis@gmail.com'
+AD='YÖKDİL Pusula'
 TODAY=datetime.date.today().isoformat()
-CATS={'health':('Sağlık','🩺'),'science':('Fen','🔬'),'social':('Sosyal','🌍')}
+GUNCEL='30 Aralık 2026'
+CATS={'health':('Sağlık','activity','saglik'),'social':('Sosyal','globe','sosyal'),'science':('Fen','cpu','fen')}
 data=json.load(open(os.path.join(ROOT,'data.json'),encoding='utf-8'))
 def esc(s): return html.escape(s or '',quote=True)
+def ik(ad,s=''): return f'<span class="ik ik-{ad} {s}" aria-hidden="true"></span>'
 
-# ---- ortak parçalar ----
-def head(title,desc,canonical,withNotes=False,jsonld=''):
-    libs=('<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>'
-          '<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>') if withNotes else ''
-    # jsonld varsa <script type="application/ld+json">…</script> bloğu olarak gelir.
-    # Boş bırakılırsa hiçbir şey basılmaz (kelime sayfaları gibi alt sayfalar).
+# ---- reklam: web/reklam.json içinden açılır ----
+RK=json.load(open(os.path.join(ROOT,'reklam.json')))
+ONIZLE=os.environ.get('REKLAM_ONIZLEME')=='1'
+def reklam(yer):
+    if ONIZLE: return f'<div class="rk rk-{yer}"><small>Reklam</small><div class="rk-ornek">Reklam alanı</div></div>'
+    b=RK['birimler'].get(yer)
+    if not (RK['acik'] and b): return ''
+    return (f'<div class="rk rk-{yer}"><small>Reklam</small><ins class="adsbygoogle" style="display:block" data-ad-client="{RK["yayinci"]}" data-ad-slot="{b}" '
+            f'data-ad-format="auto" data-full-width-responsive="true"></ins><script>(adsbygoogle=window.adsbygoogle||[]).push({{}})</script></div>')
+
+# ---- dist temizle, dosyaları kopyala ----
+if os.path.exists(DIST): shutil.rmtree(DIST)
+shutil.copytree(os.path.join(ROOT,'assets'),os.path.join(DIST,'assets'))
+pub=os.path.join(REPO,'public')
+for f in os.listdir(pub):
+    if f.startswith('.') or f in ('index.html','sitemap.xml','robots.txt'): continue
+    if os.path.isfile(os.path.join(pub,f)): shutil.copy(os.path.join(pub,f),os.path.join(DIST,f))
+uyg={c:data[c] for c in CATS}
+open(os.path.join(DIST,'assets','kelimeler.js'),'w',encoding='utf-8').write('window.KELIMELER='+json.dumps(uyg,ensure_ascii=False,separators=(',',':'))+';')
+_h=hashlib.md5()
+for f in ('style.css','app.js','calis.js','kelimeler.js'): _h.update(open(os.path.join(DIST,'assets',f),'rb').read())
+V=_h.hexdigest()[:8]
+
+def head(title,desc,canonical,jsonld='',ads=False):
+    a=''
+    if RK['yayinci']: a=f'<meta name="google-adsense-account" content="{RK["yayinci"]}">'
+    if ads and RK['acik'] and not ONIZLE: a+=f'<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client={RK["yayinci"]}" crossorigin="anonymous"></script>'
     return f'''<!doctype html><html lang="tr"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>{esc(title)}</title>
 <meta name="description" content="{esc(desc)}">
-<meta name="robots" content="index, follow">
 <link rel="canonical" href="{canonical}">
 <meta property="og:title" content="{esc(title)}"><meta property="og:description" content="{esc(desc)}">
 <meta property="og:type" content="website"><meta property="og:url" content="{canonical}">
-<meta property="og:image" content="{BASE}/logo512.png"><meta property="og:locale" content="tr_TR">
-<meta property="og:site_name" content="Çıkmış Kelimeler">
-<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" type="image/png" sizes="192x192" href="/favicon.png"><link rel="icon" type="image/png" sizes="512x512" href="/logo512.png"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"><link rel="manifest" href="/manifest.json">
-<link rel="stylesheet" href="/assets/style.css">
-<script>(function(){{try{{if(localStorage.getItem('cktheme')==='dark')document.documentElement.setAttribute('data-theme','dark');}}catch(e){{}}}})();</script>
-{libs}{jsonld}</head>'''
-
-LAVA='''<svg width="0" height="0" style="position:absolute"><defs>
-<filter id="goo"><feGaussianBlur in="SourceGraphic" stdDeviation="20" result="b"/><feColorMatrix in="b" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 20 -9" result="g"/><feBlend in="SourceGraphic" in2="g"/></filter>
-<filter id="liquid" x="-40%" y="-40%" width="180%" height="180%"><feTurbulence type="fractalNoise" baseFrequency="0.007 0.010" numOctaves="2" seed="11" result="n"/><feGaussianBlur in="n" stdDeviation="1.1" result="nb"/><feDisplacementMap in="SourceGraphic" in2="nb" scale="95" xChannelSelector="R" yChannelSelector="G"/></filter>
-</defs></svg>
-<div class="lava"><span class="ball b1"></span><span class="ball b2"></span><span class="ball b3"></span><span class="ball b4"></span><span class="ball b5"></span></div>'''
-
-ANIM="<script>(function(){try{if(localStorage.getItem('ckanim')==='off')document.body.classList.add('no-anim');}catch(e){}})();</script>"
+<meta property="og:image" content="{BASE}/paylas.png"><meta property="og:locale" content="tr_TR"><meta property="og:site_name" content="{AD}">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#F6F6FB" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0F0E22" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="{AD}">
+<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" type="image/png" sizes="192x192" href="/favicon.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="manifest" href="/manifest.json">
+<link rel="preload" href="/assets/f/onest-regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/style.css?v={V}">
+<script>(function(){{try{{var t=localStorage.getItem('cktheme');if(t==='dark'||(!t&&matchMedia('(prefers-color-scheme:dark)').matches))document.documentElement.setAttribute('data-theme','dark');}}catch(e){{}}}})();</script>
+{a}{jsonld}</head>'''
 
 def header(active=''):
-    def lk(href,label,key):
-        return f'<a class="{"on" if key==active else ""}" href="{href}">{label}</a>'
-    return f'''<header><div class="nav">
-<a class="brand" href="/"><img class="dot" src="/logo192.png" alt=""> Çıkmış Kelimeler</a>
-<nav class="links">{lk("/kelimeler.html","Kelimeler","kelimeler")}{lk("/baglaclar.html","Bağlaçlar","baglaclar")}<a href="#" onclick="openNotes();return false">Notlarım</a>{lk("/#premium","Premium","")}</nav>
-<div class="nav-right">
-<button class="iconbtn" id="animBtn" onclick="toggleAnim()" title="Arka plan hareketi">✨</button>
-<button class="iconbtn" id="themeBtn" onclick="toggleTheme()" title="Koyu / açık tema">🌙</button>
-<a class="hbtn" href="{PLAY}" target="_blank" rel="noopener">İndir</a>
-<button class="iconbtn menubtn" onclick="toggleMenu()" title="Menü">☰</button>
-</div></div>
-<div class="mobmenu" id="mobmenu">
-<a href="/kelimeler.html">Kelimeler</a><a href="/baglaclar.html">Bağlaçlar</a>
-<a href="#" onclick="openNotes();toggleMenu();return false">Notlarım</a><a href="/#premium" onclick="toggleMenu()">Premium</a>
-</div></header>'''
+    lk=lambda h,l,k: f'<a href="{h}"{" aria-current=page" if k==active else ""}>{l}</a>'
+    nav=lk('/calis.html','Çalış','calis')+lk('/kelimeler.html','Kelimeler','kelimeler')+lk('/baglaclar.html','Bağlaçlar','baglaclar')+lk('/yokdil-rehberi.html','Rehber','rehber')+'<a href="#notlar" data-not>Notlarım</a>'
+    return f'''<header><div class="nav wrap"><a class="brand" href="/"><img src="/logo192.png" width="34" height="34" alt="">{AD}</a>
+<nav class="links" id="menu">{nav}</nav>
+<div class="nav-right"><button class="ikd" id="themeBtn" aria-label="Koyu ya da açık tema">{ik("moon")}</button>
+<a class="dugme kucuk" href="{PLAY}" target="_blank" rel="noopener">İndir</a>
+<button class="ikd menubtn" id="menuBtn" aria-label="Menü" aria-expanded="false" aria-controls="menu">{ik("list")}</button></div></div></header>'''
 
 def footer():
-    return f'''<footer><div class="wrap foot">
-<span>© 2026 Çıkmış Kelimeler</span>
-<span><a href="/kullanim-sartlari.html">Kullanım Şartları</a> · <a href="/gizlilik.html">Gizlilik</a> · <a href="mailto:{MAIL}">{MAIL}</a></span>
-</div></footer>'''
+    return f'''<footer><div class="wrap foot"><div><b>{AD}</b><p>Bağımsız bir çalışma aracıdır. ÖSYM ya da başka bir resmî kurumla bağı yoktur.</p></div>
+<nav><a href="/yokdil-saglik-kelimeleri.html">Sağlık kelimeleri</a><a href="/yokdil-sosyal-kelimeleri.html">Sosyal kelimeleri</a><a href="/yokdil-fen-kelimeleri.html">Fen kelimeleri</a><a href="/baglaclar.html">Bağlaçlar</a><a href="/yokdil-rehberi.html">YÖKDİL 2027 rehberi</a></nav>
+<nav><a href="/gizlilik.html">Gizlilik</a><a href="/kullanim-sartlari.html">Kullanım şartları</a><a href="mailto:{MAIL}">{MAIL}</a></nav></div></footer>'''
 
 NOTES_INNER='''<div class="tabs"><button id="tabW" class="on" onclick="setTab('w')">Yaz</button><button id="tabD" onclick="setTab('d')">Çiz</button></div>
  <div class="tools" id="toolsW">
-   <select id="ff" onchange="cmd('fontName',this.value)" title="Yazı tipi"><option value="Nunito">Nunito</option><option value="Baloo 2">Baloo</option><option value="Georgia">Serif</option><option value="Courier New">Mono</option><option value="Comic Sans MS">El yazısı</option></select>
+   <select id="ff" onchange="cmd('fontName',this.value)" title="Yazı tipi"><option value="Onest">Onest</option><option value="Georgia">Serif</option><option value="Courier New">Mono</option><option value="Comic Sans MS">El yazısı</option></select>
    <select id="blk" onchange="cmd('formatBlock',this.value)" title="Stil / başlık"><option value="P">Normal</option><option value="H1">Başlık 1</option><option value="H2">Başlık 2</option></select>
    <select id="fs" onchange="cmd('fontSize',this.value)" title="Boyut"><option value="2">Küçük</option><option value="3" selected>Orta</option><option value="5">Büyük</option><option value="7">Dev</option></select>
    <span class="sep"></span>
@@ -76,7 +85,7 @@ NOTES_INNER='''<div class="tabs"><button id="tabW" class="on" onclick="setTab('w
    <span class="sep"></span>
    <button onclick="cmd('insertUnorderedList')" title="Madde">•</button><button onclick="cmd('insertOrderedList')" title="Numaralı">1.</button><button onclick="addTodo()" title="Yapılacak">☑</button>
    <span class="sep"></span>
-   <button onclick="cmd('justifyLeft')" title="Sola">⯇</button><button onclick="cmd('justifyCenter')" title="Ortala">≡</button><button onclick="cmd('justifyRight')" title="Sağa">⯈</button>
+   <button onclick="cmd('justifyLeft')" title="Sola">←</button><button onclick="cmd('justifyCenter')" title="Ortala">≡</button><button onclick="cmd('justifyRight')" title="Sağa">→</button>
    <span class="sep"></span>
    <span id="swT" title="Yazı rengi"></span><span id="swH" title="Fosforlu vurgu"></span>
    <span class="sep"></span>
@@ -84,191 +93,177 @@ NOTES_INNER='''<div class="tabs"><button id="tabW" class="on" onclick="setTab('w
    <button onclick="cmd('removeFormat')" title="Biçimi temizle">⌫</button>
  </div>
  <div class="tools" id="toolsD" style="display:none">
-   <span id="swD"></span><span class="brush" id="brD"></span><button id="erB" onclick="toggleEraser()">🧽 Silgi</button>
+   <span id="swD"></span><span class="brush" id="brD"></span><button id="erB" onclick="toggleEraser()">Silgi</button>
  </div>
  <div class="surface" id="surf"><div class="ed" id="ed" contenteditable="true" data-ph="Çalışırken not al… başlık koy, renklendir, liste yap, çiz"></div><canvas id="cv" style="display:none"></canvas></div>
- <div class="dmeta"><span id="wc">0 kelime</span><span class="saved">✓ kaydedildi</span></div>
- <div class="dfoot"><button class="pdf" onclick="dlPDF()">⬇ PDF indir</button><button class="clr" onclick="clearCur()">Temizle</button></div>'''
+ <div class="dmeta"><span id="wc">0 kelime</span><span class="saved">Bu cihazda kayıtlı</span></div>
+ <div class="dfoot"><button class="pdf" onclick="dlPDF()">PDF indir</button><button class="clr" onclick="clearCur()">Temizle</button></div>'''
 
 NOTES_DRAWER='''<div class="drawerwrap" id="drawerwrap"><div class="scrim" id="scrim" onclick="closeNotes()"></div>
 <aside class="drawer" id="drawer">
  <div class="rz" id="rz"></div>
- <div class="dhead"><span class="t">📝 Not<span class="ac">larım</span></span>
+ <div class="dhead"><span class="t">Notlarım</span>
    <div class="dh-actions"><span class="mx" onclick="toggleMax()" title="Büyüt / küçült">⛶</span><span class="x" onclick="closeNotes()">×</span></div></div>
  '''+NOTES_INNER+'''
 </aside></div>'''
 
-def page(body,title,desc,canonical,active='',withNotes=True,jsonld=''):
-    # not çekmecesi + kütüphaneler artık her sayfada (header "Notlarım" yandan açar)
-    # jsonld → sadece ihtiyaç duyan sayfalar (ör. anasayfa) doldurur.
-    return (head(title,desc,canonical,True,jsonld)+'<body>'+ANIM+header(active)+LAVA+body+NOTES_DRAWER+footer()
-            +'<script src="/assets/app.js"></script></body></html>')
 
+def page(body,title,desc,canonical,active='',jsonld='',ads=False,ek=''):
+    return (head(title,desc,canonical,jsonld,ads)+'<body>'+header(active)+'<main>'+body+'</main>'+NOTES_DRAWER+footer()
+            +f'<script src="/assets/app.js?v={V}"></script>{ek}</body></html>')
 def write(path,content):
     full=os.path.join(DIST,path); os.makedirs(os.path.dirname(full),exist_ok=True)
     open(full,'w',encoding='utf-8').write(content)
 
-def card(w,withTr=True):
-    ex=''
-    if w.get('ex_en'):
-        etr=f'<div class="etr">{esc(w["ex_tr"])}</div>' if (withTr and w.get("ex_tr")) else ''
-        ex=f'<div class="ex"><div class="een">{esc(w["ex_en"])}</div>{etr}</div>'
-    return (f'<article class="card" data-en="{esc((w["en"]or"").lower())}" data-tr="{esc((w["tr"]or"").lower())}">'
-            f'<div class="ctop"><h3 class="en">{esc(w["en"])}</h3><span class="star">☆</span></div>'
-            f'<div class="tr">{esc(w["tr"])}</div>{ex}</article>')
+urls=[]
+def yayinla(path,body,title,desc,oncelik,**k):
+    u='/' if path=='index.html' else '/'+path
+    urls.append((u,oncelik)); write(path,page(body,title,desc,BASE+u,**k))
 
-# ---- DIST temizle + asset kopya ----
-if os.path.exists(DIST): shutil.rmtree(DIST)
-os.makedirs(DIST)
-shutil.copytree(os.path.join(ROOT,'assets'),os.path.join(DIST,'assets'))
-pub=os.path.join(REPO,'public')
-for f in os.listdir(pub):
-    if f in ('index.html','manifest.json') or f.startswith('.'):
-        if f=='manifest.json': shutil.copy(os.path.join(pub,f),os.path.join(DIST,f))
-        continue
-    src=os.path.join(pub,f)
-    if os.path.isfile(src): shutil.copy(src,os.path.join(DIST,f))
-# manifest da kopyalandı; google verification, CNAME, robots, favicon, logo'lar public'ten geldi
+# ---- ortak parçalar ----
+def kelime(w,n=2):
+    ex=''.join(f'<div class="ornek"><div><p lang="en">{esc(e["en"])}</p>'+(f'<p class="soluk">{esc(e["tr"])}</p>' if e.get('tr') else '')+'</div></div>' for e in w['examples'][:n])
+    return (f'<article class="kelime" data-en="{esc(w["english"].lower())}" data-tr="{esc(w["turkish"].lower())}"><div class="k-ust"><h3 lang="en">{esc(w["english"])}</h3>'
+            f'<button class="ses" data-ses="{esc(w["english"])}" aria-label="{esc(w["english"])}: sesli oku">{ik("volume-2")}</button></div><p class="anlam">{esc(w["turkish"])}</p>{ex}'
+            +('' if w.get('bag') else f'<button class="metin" data-ekle="{esc(w["english"])}" data-anlam="{esc(w["turkish"])}">Tekrara ekle</button>')+'</article>')
+def liste(ws):
+    ilk,son=ws[:12],ws[12:]
+    r='<div class="kelimeler">'+''.join(map(kelime,ilk))+'</div>'
+    while son:
+        r+=reklam('liste')+'<div class="kelimeler">'+''.join(map(kelime,son[:20]))+'</div>'; son=son[20:]
+    return r
+def yan():
+    return f'''<aside class="yan"><div class="uygkart"><img src="/logo192.png" width="56" height="56" alt=""><h2>Telefonda çalış</h2><p>Aynı kelimeler uygulamada çevrimdışı. Günlük hatırlatma ve sınava kadar plan da var.</p>
+<a class="dugme altin" href="{PLAY}" target="_blank" rel="noopener">Google Play'den indir</a><a class="sade" href="/calis.html">iPhone ya da bilgisayardan çalış</a></div>{reklam('yan')}</aside>'''
+def ustbilgi(yol,h1,alt): return f'<div class="phead"><p class="crumb"><a href="/">Ana sayfa</a> / {yol}</p><h1>{h1}</h1><p>{alt}</p></div>'
+def yilsirali(c): return sorted(data[c],reverse=True)
+def farkli(c):
+    g={}
+    for y in yilsirali(c):
+        for w in data[c][y]: g.setdefault(w['english'].strip().lower(),(w,[]))[1].append(y)
+    return sorted(g.values(),key=lambda x:x[0]['english'].lower())
+TUM=len({w['english'].strip().lower() for c in CATS for y in data[c] for w in data[c][y]})
+YUVARLAK=TUM//100*100
+SON=max(y for c in CATS for y in data[c])
+BAG=[{'english':w['en'],'turkish':w['tr'],'examples':[{'en':w['ex_en'],'tr':w.get('ex_tr')}] if w.get('ex_en') else [],'bag':1} for w in data['conjunctions']]
 
-urls=[('/',1.0),('/kelimeler.html',0.9),('/baglaclar.html',0.8),('/kullanim-sartlari.html',0.3),('/gizlilik.html',0.3)]
-
-# ---- ANASAYFA ----
-prev=[('prevalence','yaygınlık, sıklık','2023 · Sağlık'),('adverse','olumsuz, ters','2022 · Sağlık'),
-      ('susceptible','duyarlı, yatkın','2024 · Fen'),('adherence','bağlılık, uyum','2021 · Sosyal')]
-prev_html=''.join(f'<div class="wrow"><span class="en">{e}</span><span class="tr">{t}</span><span class="yr">{y}</span></div>' for e,t,y in prev)
-feats=[('📊','Yıllara göre','2013–2025 her YÖKDİL oturumunun kelimeleri ayrı, düzenli.'),
-       ('🩺','Alan bazlı','Sağlık, Fen ve Sosyal alanlarına özel kategoriler.'),
-       ('📝','Notlar + PDF','Rahatça not al, çiz, tek tıkla PDF indir. Her cihazda.'),
-       ('🎯','Kelime Avı','Quiz oyunuyla öğrendiğini pekiştir, ilerlemeni gör.'),
-       ('🏕️','Kamp modu','Sınav tarihini gir, her gün önüne kelime düşsün.'),
-       ('🔗','Bağlaçlar','YÖKDİL\'de sık çıkan bağlaçları örnekleriyle öğren.')]
-feat_html=''.join(f'<div class="feat"><div class="ic">{i}</div><h3>{t}</h3><p>{d}</p></div>' for i,t,d in feats)
-total=sum(len(v) for c in ('health','science','social') for v in data[c].values())+len(data['conjunctions'])
+# ---- ana sayfa ----
+alan_kart=''.join(f'<a class="alan" href="/yokdil-{s}-kelimeleri.html">{ik(i)}<h3>YÖKDİL {l}</h3><p>{len(farkli(c))} farklı kelime, {min(data[c])}-{max(data[c])}</p></a>' for c,(l,i,s) in CATS.items())
 home=f'''<script>(function(){{var h=(location.hash||'').replace('#','').toLowerCase();if(h==='privacy'||h==='gizlilik')location.replace('/gizlilik.html');else if(h==='terms'||h==='kullanim'||h==='sartlar'||h==='kullanim-sartlari')location.replace('/kullanim-sartlari.html');}})();</script>
-<section class="hero"><div class="wrap"><div class="row">
-<div class="hcol"><span class="tag">● YÖKDİL · YDS · TIPDIL · 2013–2025</span>
-<h1>YÖKDİL <span class="ac">Çıkmış Kelimeler</span></h1>
-<p class="hsub">Sade ve etkili çalış · YÖKDİL · YDS · TIPDIL hazırlığı</p>
-<p>YÖKDİL, YDS ve TIPDIL sınavlarında çıkmış kelimeleri, anlamları ve örnek cümleleriyle tek yerde topladık. Not al, PDF indir, oyunla pekiştir.</p>
-<div class="hbtns"><a class="bp" href="{PLAY}" target="_blank" rel="noopener">Google Play'den indir</a><a class="bg" href="/kelimeler.html">Kelimelere göz at</a></div></div>
-<div class="preview"><div class="pv-bar"><i></i><i></i><i></i></div><div>{prev_html}</div></div>
-</div>
-<div class="statline"><div class="st"><div class="n">{total}+</div><div class="l">çıkmış kelime</div></div><div class="st"><div class="n">13 yıl</div><div class="l">2013–2025 arşivi</div></div><div class="st"><div class="n">3 alan</div><div class="l">Sağlık · Fen · Sosyal</div></div></div>
-</div></section>
-<section><div class="wrap"><div class="kicker">Özellikler</div><h2 class="h2">YÖKDİL, YDS ve TIPDIL için çıkmış kelimeler</h2><p class="lead">Karmaşa yok. Kelimeler düzenli, çalışması kolay — YÖKDİL Sağlık, Fen, Sosyal başta olmak üzere YDS ve TIPDIL hazırlığına uygun.</p>
-<div class="feats">{feat_html}</div></div></section>
-<div class="pricewrap"><section id="premium"><div class="wrap"><div class="kicker">Premium</div><h2 class="h2">Reklamsız, kendi kartlarınla</h2><p class="lead">Satın alma uygulama içinde, Google Play güvencesiyle.</p>
-<div class="prices">
-<div class="pc"><h3>Haftalık</h3><div class="amt">₺29.99<small> /hafta</small></div><ul><li>Reklamsız deneyim</li><li>Kendi Kartını Yarat</li><li>Sınırsız kelime ekle</li></ul><a class="pbtn" href="{PLAY}" target="_blank" rel="noopener">Seç</a></div>
-<div class="pc pop"><h3>Ömür Boyu</h3><div class="amt">₺249<small> /tek sefer</small></div><ul><li>Tüm özellikler sınırsız</li><li>Reklamsız + Kamp Modu</li><li>Kendi Kartını Yarat</li><li>Tek ödeme, bir daha yok</li></ul><a class="pbtn" href="{PLAY}" target="_blank" rel="noopener">Seç</a></div>
-<div class="pc"><h3>Aylık</h3><div class="amt">₺98.99<small> /ay</small></div><ul><li>Tüm haftalık özellikler</li><li>Daha ekonomik</li><li>Kartların kalıcı senin</li></ul><a class="pbtn" href="{PLAY}" target="_blank" rel="noopener">Seç</a></div>
-</div></div></section></div>
-<section class="cta"><div class="wrap"><h2>Bugün çalışmaya başla</h2><p>Ücretsiz indir, ister web'den ister uygulamadan.</p><a class="bp" href="{PLAY}" target="_blank" rel="noopener">Google Play'den indir</a></div></section>'''
-# Anasayfa için zengin sonuçlar (Google) — WebSite + MobileApplication.
-# Yapı schema.org @graph: arama sonuçlarında sitelink + uygulama kartı şansı.
-HOME_JSONLD=f'''<script type="application/ld+json">{{
-"@context":"https://schema.org",
-"@graph":[
- {{"@type":"WebSite","@id":"{BASE}/#website","url":"{BASE}/","name":"Çıkmış Kelimeler",
-  "description":"YÖKDİL, YDS ve TIPDIL sınavlarında çıkmış kelimeler, bağlaçlar ve örnek cümlelerle sınava hazırlık.",
-  "inLanguage":"tr-TR",
-  "potentialAction":{{"@type":"SearchAction","target":{{"@type":"EntryPoint","urlTemplate":"{BASE}/kelimeler.html?q={{search_term_string}}"}},"query-input":"required name=search_term_string"}}}},
- {{"@type":"MobileApplication","name":"Çıkmış Kelimeler - YÖKDİL · YDS · TIPDIL",
-  "operatingSystem":"ANDROID","applicationCategory":"EducationalApplication",
-  "url":"{BASE}/","installUrl":"{PLAY}",
-  "description":"YÖKDİL, YDS ve TIPDIL sınavlarında 2013’ten bugüne çıkmış kelimeler, bağlaçlar ve örnek cümlelerle akademik İngilizce kelime hazırlığı.",
-  "keywords":"yokdil, yökdil, yokdil çıkmış kelimeler, yds çıkmış kelimeler, tıpdil çıkmış kelimeler, akademik ingilizce, sınav kelime",
-  "offers":{{"@type":"Offer","price":"0","priceCurrency":"TRY"}}}}
-]}}</script>'''
+<section class="hero"><div class="wrap hero-ic"><div><h1>YÖKDİL çıkmış kelimeler, cümlesi ve sesiyle</h1>
+<p>Sağlık, Sosyal ve Fen için {YUVARLAK}'den fazla farklı kelime. Kartlarla çalış, test çöz; bilmediğin kelime daha sık karşına gelsin.</p>
+<div class="hbtns"><a class="dugme altin" href="/calis.html">Siteden Çalışmaya Başla</a><a class="dugme hayalet" href="{PLAY}" target="_blank" rel="noopener">Google Play'den İndir</a></div>
+<p class="h-not">Üyelik yok. iPhone, Android ve bilgisayarda açılır.</p></div>
+<div class="telefonlar"><img src="/assets/g/ana_sayfa.webp" width="560" height="1170" alt="Uygulamanın ana ekranı: günlük tekrar, kelime kartları ve testler"><img src="/assets/g/kelime_karti.webp" width="560" height="1170" alt="Kelime kartı: anlam, örnek cümleler ve sesli okuma"></div></div></section>
+<section class="wrap"><a class="sinav" href="/yokdil-rehberi.html">{ik("calendar")}<span><b>YÖKDİL/1 28 Şubat 2027'de</b><small>Başvuru 12-20 Ocak. Bütün tarihler ve çalışma planı</small></span>{ik("chevron-right")}</a><h2>Alanını seç</h2><p class="giris">Her alanın kelimeleri ayrı, yıllara göre sıralı.</p><div class="alanlar">{alan_kart}</div></section>
+<section class="wrap nasil"><div><h2>Nasıl çalışılır?</h2>
+<ol><li><h3>Kartlara bak</h3><p>Kelimeyi gör, sesini dinle, anlamını tahmin et. Sonra örnek cümlelerde nasıl kullanıldığını oku.</p></li>
+<li><h3>Kendini sına</h3><p>Anlam, cümle tamamlama ve eşleştirme testleri. Yanlışların kendiliğinden tekrar listene girer.</p></li>
+<li><h3>Her gün birkaç dakika tekrar et</h3><p>Bildiğin kelime 1, 3, 7, 14 gün arayla gelir. Bilemediğin aynı gün yeniden sorulur.</p></li></ol><a class="dugme" href="/calis.html">Çalışmaya Başla</a></div>
+<div class="tekfon"><img loading="lazy" src="/assets/g/koyu_tema.webp" width="560" height="1170" alt="Uygulamanın koyu temalı ana ekranı"></div></section>
+<section class="wrap"><div class="fark"><div><h2>Site mi, uygulama mı?</h2><p>Kelimeler ve testler ikisinde de aynı ve bedava. Kayıtların bulunduğun cihazda kalır, ikisi arasında taşınmaz.</p></div>
+<div class="iki"><div><h3>Sitede</h3><ul><li>iPhone ve bilgisayarda çalışır</li><li>Kartlar, testler, günlük tekrar</li><li>Not defteri ve PDF</li></ul><a class="dugme cizgi" href="/calis.html">Siteyi Aç</a></div>
+<div><h3>Android uygulamasında</h3><ul><li>Günlük hatırlatma, internetsiz çalışma</li><li>Kamp Modu: sınav tarihine göre plan (Premium)</li><li>Kendi kartların ve reklamsız kullanım (Premium)</li></ul><a class="dugme altin" href="{PLAY}" target="_blank" rel="noopener">Google Play'den İndir</a></div></div></div></section>'''
+LD='<script type="application/ld+json">'+json.dumps({"@context":"https://schema.org","@graph":[
+ {"@type":"WebSite","@id":BASE+"/#website","url":BASE+"/","name":AD,"alternateName":"Çıkmış Kelimeler","inLanguage":"tr-TR",
+  "potentialAction":{"@type":"SearchAction","target":{"@type":"EntryPoint","urlTemplate":BASE+"/kelimeler.html?q={search_term_string}"},"query-input":"required name=search_term_string"}},
+ {"@type":"MobileApplication","name":"YÖKDİL Pusula: Çıkmış Kelime","operatingSystem":"ANDROID","applicationCategory":"EducationalApplication","url":BASE+"/","installUrl":PLAY,
+  "description":"YÖKDİL Sağlık, Sosyal ve Fen kelimeleri: örnek cümle, ses, test ve günlük tekrar.","offers":{"@type":"Offer","price":"0","priceCurrency":"TRY"}}]},ensure_ascii=False)+'</script>'
+yayinla('index.html',home,'YÖKDİL Çıkmış Kelimeler: Sağlık, Sosyal, Fen | YÖKDİL Pusula',
+  f'YÖKDİL Sağlık, Sosyal ve Fen kelimeleri: Türkçe anlamı, örnek cümlesi ve sesli okunuşu. Kelime kartları, testler ve günlük tekrar. Üyelik yok.',1.0,jsonld=LD)
 
-write('index.html',page(home,'YÖKDİL Çıkmış Kelimeler — YDS, TIPDIL Sınav Hazırlık',
-      'YÖKDİL, YDS ve TIPDIL sınavlarında çıkmış kelimeleri, bağlaçları ve örnek cümleleri ücretsiz topladık. Sağlık, Fen, Sosyal — 2013\'ten bugüne tüm çıkmış kelimeler.',BASE+'/','',jsonld=HOME_JSONLD))
+# ---- çalışma ekranı ----
+yayinla('calis.html',f'<div class="calis" id="calis" data-play="{PLAY}"><noscript>Çalışma ekranı için JavaScript açık olmalı. Kelime listelerini <a href="/kelimeler.html">buradan</a> okuyabilirsin.</noscript></div>',
+  'YÖKDİL Kelime Çalış: Kart, Test ve Günlük Tekrar | YÖKDİL Pusula','YÖKDİL kelimelerini kartlarla çalış, anlam, cümle ve eşleştirme testleri çöz, günlük tekrarla unutma. Üyelik yok.',0.9,active='calis',
+  ek=f'<script src="/assets/kelimeler.js?v={V}"></script><script src="/assets/calis.js?v={V}"></script>')
 
-# ---- KELIMELER HUB ----
-cathtml=''
-for cat,(label,emoji) in CATS.items():
-    years=sorted(data[cat].keys(),reverse=True)
-    yrs=''.join(f'<a href="/kelime/{cat}-{y}.html">{y}</a>' for y in years)
-    n=sum(len(data[cat][y]) for y in years)
-    cathtml+=f'<a class="cat" href="/kelime/{cat}-{years[0]}.html"><div class="e">{emoji}</div><h3>{label}</h3><p>{n} kelime · {len(years)} yıl</p><div class="yrs">{yrs}</div></a>'
-cathtml+=f'<a class="cat" href="/baglaclar.html"><div class="e">🔗</div><h3>Bağlaçlar</h3><p>{len(data["conjunctions"])} bağlaç · rehber</p><div class="yrs"><a href="/baglaclar.html">Tümü</a></div></a>'
-hub=f'''<div class="wrap"><div class="phead"><div class="crumb"><a href="/">Ana Sayfa</a> › Kelimeler</div>
-<h1>YÖKDİL <span class="ac">Çıkmış Kelimeler</span></h1>
-<p class="sub">2013'ten bugüne tüm YÖKDİL çıkmış kelimeleri alana ve yıla göre. Ücretsiz çalış, not al, PDF indir.</p></div>
-<section style="padding:10px 0 60px"><div class="cats">{cathtml}</div></section></div>'''
-write('kelimeler.html',page(hub,'YÖKDİL Çıkmış Kelimeler — Tüm Yıllar ve Alanlar',
-      'YÖKDİL çıkmış kelimeler: Sağlık, Fen, Sosyal alanları ve 2013–2025 tüm yıllar. Ücretsiz kelime listeleri, örnek cümleler.',BASE+'/kelimeler.html','kelimeler'))
+# ---- kelimeler ----
+hub=''
+for c,(l,i,s) in CATS.items():
+    ys=yilsirali(c); a=lambda y: f'<a href="/kelime/{c}-{y}.html">{y}</a>'
+    once=[y for y in ys if int(y)<2017]
+    hub+=f'<section class="hubalan"><div>{ik(i)}<h2><a href="/yokdil-{s}-kelimeleri.html">YÖKDİL {l}</a></h2><p>{len(farkli(c))} farklı kelime</p></div><div class="cipler">{"".join(a(y) for y in ys if int(y)>=2017)}{("<small>YÖKDİL öncesi</small>"+"".join(map(a,once))) if once else ""}</div></section>'
+yayinla('kelimeler.html',f'''<div class="wrap">{ustbilgi("Kelimeler","YÖKDİL çıkmış kelimeler",f"{TUM} farklı kelime. Ara ya da alanını ve yılını seç.")}
+<label class="ara"><span class="gizli">Kelime ara</span><input type="search" id="genel" placeholder="İngilizce ya da Türkçe ara" autocomplete="off"></label><div id="sonuc" aria-live="polite"></div>{hub}
+<section class="hubalan"><div>{ik("puzzle")}<h2><a href="/baglaclar.html">Bağlaçlar</a></h2><p>{len(BAG)} bağlaç</p></div></section>{reklam("alt")}</div>''',
+  'YÖKDİL Çıkmış Kelimeler: Tüm Yıllar ve Alanlar','YÖKDİL Sağlık, Sosyal ve Fen kelimeleri yıllara göre. Kelime ara, anlamını ve örnek cümlesini gör.',0.9,active='kelimeler',ads=True)
 
-# ---- HER KELIME SAYFASI ----
-def chips(cat,year):
-    cs=''.join(f'<a class="{"on" if c==cat else ""}" href="/kelime/{c}-{sorted(data[c].keys(),reverse=True)[0]}.html">{lab}</a>' for c,(lab,_) in CATS.items())
-    ys=''.join(f'<a class="{"on" if y==year else ""}" href="/kelime/{cat}-{y}.html">{y}</a>' for y in sorted(data[cat].keys(),reverse=True))
-    return f'<div class="chips chipgroups"><div class="chiprow"><span class="cl">Alan</span>{cs}</div><div class="chiprow"><span class="cl">Yıl</span>{ys}</div></div>'
+for c,(l,i,s) in CATS.items():
+    fk=farkli(c); harf=''; t=''; n=0
+    for w,ys in fk:
+        h=w['english'][0].upper()
+        if h!=harf:
+            if harf: t+='</dl></section>'+(reklam('liste') if n>=40 else ''); n=0 if n>=40 else n
+            harf=h; t+=f'<section class="harf" id="h-{h}"><h2>{h}</h2><dl>'
+        n+=1; t+=f'<div><dt lang="en">{esc(w["english"])}</dt><dd>{esc(w["turkish"])}<small>{", ".join(ys)}</small></dd></div>'
+    t+='</dl></section>'
+    hs=sorted({w['english'][0].upper() for w,_ in fk})
+    yayinla(f'yokdil-{s}-kelimeleri.html',f'''<div class="wrap iki-sutun"><div>{ustbilgi(f'<a href="/kelimeler.html">Kelimeler</a> / {l}',f"YÖKDİL {l} kelimeleri",f"{len(fk)} farklı kelime, A'dan Z'ye. Yanındaki yıllar kelimenin hangi listelerde geçtiğini gösterir."+(" YÖKDİL 2017'de başladı; 2013-2016 listeleri daha önceki yıllara ait." if min(data[c])<"2017" else ""))}
+<div class="cipler">{"".join(f'<a href="/kelime/{c}-{y}.html">{y}</a>' for y in yilsirali(c))}</div>
+<p class="eylem"><a class="dugme" href="/calis.html#/kart/{c}/hepsi">Kartlarla Çalış</a><a class="dugme cizgi" href="/calis.html#/test/anlam/{c}/hepsi">Test Çöz</a></p>
+<nav class="harfler" aria-label="Harfler">{"".join(f'<a href="#h-{h}">{h}</a>' for h in hs)}</nav>{t}</div>{yan()}</div>''',
+      f'YÖKDİL {l} Kelimeleri: {len(fk)} Çıkmış Kelime ve Anlamı',f'YÖKDİL {l} çıkmış kelimeler listesi: {len(fk)} farklı kelime, Türkçe anlamları ve yılları. Kartlarla çalış, test çöz.',0.9,active='kelimeler',ads=True)
+    for y in yilsirali(c):
+        ws=data[c][y]; onc=int(y)<2017
+        bas=f'{y} {l} kelimeleri' if onc else f'YÖKDİL {y} {l} çıkmış kelimeler'
+        alt=(f"{len(ws)} kelime. YÖKDİL 2017'de başladı; bu liste daha önceki bir yıla ait." if onc else f'{len(ws)} kelime: Türkçe anlamı, örnek cümleleri ve sesli okunuşu.')
+        ds=''.join(f'<a href="/kelime/{c}-{z}.html"{" aria-current=page" if z==y else ""}>{z}</a>' for z in yilsirali(c))
+        yayinla(f'kelime/{c}-{y}.html',f'''<div class="wrap iki-sutun"><div>{ustbilgi(f'<a href="/kelimeler.html">Kelimeler</a> / <a href="/yokdil-{s}-kelimeleri.html">{l}</a> / {y}',bas,alt)}
+<div class="cipler">{ds}</div><p class="eylem"><a class="dugme" href="/calis.html#/kart/{c}/{y}">Kartlarla Çalış</a><a class="dugme cizgi" href="/calis.html#/test/anlam/{c}/{y}">Test Çöz</a></p>
+<label class="ara"><span class="gizli">Bu listede ara</span><input type="search" id="q" placeholder="Bu listede ara" autocomplete="off"></label><p class="soluk" id="cnt" aria-live="polite"></p>{liste(ws)}</div>{yan()}</div>''',
+          (f'{y} {l} Kelimeleri: Anlamları ve Örnek Cümleleri' if onc else f'YÖKDİL {y} {l} Çıkmış Kelimeler ve Örnek Cümleler'),
+          f'{bas}: {len(ws)} kelime, Türkçe anlamları ve örnek cümleleri. Sesli dinle, kartlarla çalış, test çöz.',0.7,active='kelimeler',ads=True)
 
-for cat,(label,emoji) in CATS.items():
-    for year,words in data[cat].items():
-        cards=''.join(card(w) for w in words)
-        body=f'''<div class="wrap"><div class="phead">
-<div class="crumb"><a href="/">Ana Sayfa</a> › <a href="/kelimeler.html">Kelimeler</a> › {label} › {year}</div>
-<h1>YÖKDİL {year} <span class="ac">{label}</span> Çıkmış Kelimeler</h1>
-<p class="sub">{year} YÖKDİL {label} oturumunda çıkmış kelimeler, anlamları ve akademik örnek cümleleriyle. Ücretsiz çalış, not al, PDF indir.</p>
-{chips(cat,year)}</div>
-<div class="toolbar"><input class="search" id="q" placeholder="🔍 Kelime ara…"><div class="toggle"><button id="bg" class="on" onclick="setView('grid')">⊞</button><button id="bl" onclick="setView('list')">☰</button></div><button class="notesbtn" onclick="openNotes()">📝 Notlarım</button></div>
-<div class="count" id="cnt">{len(words)} kelime · {year} {label}</div>
-<div id="list" class="grid" data-label="{year} {label}">{cards}</div>
-<div style="height:50px"></div></div>'''
-        t=f'YÖKDİL {year} {label} Çıkmış Kelimeler ve Örnek Cümleler'
-        d=f'{year} YÖKDİL {label} sınavında çıkmış {len(words)} kelime, Türkçe anlamları ve akademik örnek cümleleri. Ücretsiz çalış, not al, PDF indir.'
-        u=f'{BASE}/kelime/{cat}-{year}.html'
-        write(f'kelime/{cat}-{year}.html',page(body,t,d,u,'kelimeler',withNotes=True))
-        urls.append((f'/kelime/{cat}-{year}.html',0.8))
+yayinla('baglaclar.html',f'''<div class="wrap iki-sutun"><div>{ustbilgi("Bağlaçlar","YÖKDİL bağlaçları",f"{len(BAG)} İngilizce bağlaç, Türkçe anlamları ve örnek cümleleriyle.")}
+<label class="ara"><span class="gizli">Bağlaç ara</span><input type="search" id="q" placeholder="Bağlaç ara" autocomplete="off"></label><p class="soluk" id="cnt" aria-live="polite"></p>{liste(BAG)}</div>{yan()}</div>''',
+  'YÖKDİL Bağlaçlar: Anlamları ve Örnek Cümleleri','YÖKDİL için İngilizce bağlaçlar: along with, moreover, whereas, unless ve diğerleri. Anlamı, örnek cümlesi ve okunuşu.',0.8,active='baglaclar',ads=True)
 
-# ---- BAGLACLAR ----
-cj=''.join(card(w,withTr=True) for w in data['conjunctions'])
-body=f'''<div class="wrap"><div class="phead"><div class="crumb"><a href="/">Ana Sayfa</a> › Bağlaçlar</div>
-<h1>YÖKDİL <span class="ac">Bağlaçlar</span> Rehberi</h1>
-<p class="sub">YÖKDİL ve YDS'de sık çıkan İngilizce bağlaçlar, Türkçe anlamları ve örnek cümleleriyle. Ücretsiz çalış, not al.</p></div>
-<div class="toolbar"><input class="search" id="q" placeholder="🔍 Bağlaç ara…"><div class="toggle"><button id="bg" class="on" onclick="setView('grid')">⊞</button><button id="bl" onclick="setView('list')">☰</button></div><button class="notesbtn" onclick="openNotes()">📝 Notlarım</button></div>
-<div class="count" id="cnt">{len(data["conjunctions"])} bağlaç</div>
-<div id="list" class="grid" data-label="bağlaç">{cj}</div><div style="height:50px"></div></div>'''
-write('baglaclar.html',page(body,'YÖKDİL Bağlaçlar Rehberi — Tüm Bağlaçlar ve Örnekler',
-      'YÖKDİL ve YDS bağlaçları: anlamları ve örnek cümleleri. Along with, moreover, whereas, unless ve daha fazlası.',BASE+'/baglaclar.html','baglaclar',withNotes=True))
+# ---- YÖKDİL rehberi (tarihler: ÖSYM 2027 takvimini aktaran haberler, 2026-12-30) ----
+SSS=[('YÖKDİL kaç soru, kaç dakika?','80 soru sorulur, süre 180 dakikadır. Yanlış cevap doğruyu götürmez; bu yüzden boş soru bırakma.'),
+('YÖKDİL ile YDS arasındaki fark ne?','YÖKDİL alana göre hazırlanır: Sağlık, Sosyal ya da Fen Bilimleri. Metinler seçtiğin alanın akademik dilinden gelir. YDS genel içeriklidir, alan seçilmez.'),
+('YÖKDİL için hangi kelimeler çalışılmalı?','Önce kendi alanının geçmiş yıllardaki kelimelerinden başla, sonra bağlaçlara geç. Kelimeyi tek başına değil, cümle içinde öğren.'),
+('YÖKDİL 2027 ne zaman?','İlk sınav 28 Şubat 2027 Pazar, ikinci sınav 25 Temmuz 2027 Pazar günü.'),
+('Hangi alanı seçmeliyim?','Başvuracağın program ya da kadronun istediği alanı seç. İlan ya da enstitü sayfasında yazar; emin değilsen başvurudan önce kuruma sor.')]
+rehber=f'''<div class="wrap iki-sutun"><article class="legal rehber">{ustbilgi("YÖKDİL rehberi","YÖKDİL 2027: sınav tarihleri ve kelime çalışma rehberi","Sınav ne zaman, nasıl bir sınav ve kelimeye nereden başlanır.")}
+<h2>YÖKDİL 2027 tarihleri</h2><div class="tablo"><table><thead><tr><th>Sınav</th><th>Sınav günü</th><th>Başvuru</th><th>Geç başvuru</th><th>Sonuç</th></tr></thead>
+<tbody><tr><th>YÖKDİL/1</th><td>28 Şubat</td><td>12-20 Ocak</td><td>28 Ocak</td><td>26 Mart</td></tr><tr><th>YÖKDİL/2</th><td>25 Temmuz</td><td>8-16 Haziran</td><td>23 Haziran</td><td>13 Ağustos</td></tr></tbody></table></div>
+<p class="kutu">Tarihler ÖSYM'nin 2027 takvimini aktaran haberlerden alındı. Başvurmadan önce <a href="https://www.osym.gov.tr" target="_blank" rel="noopener">osym.gov.tr</a> üzerinden kontrol et.</p>
+<h2>YÖKDİL nedir?</h2><p>YÖKDİL, Yükseköğretim Kurumları Yabancı Dil Sınavı'dır. Lisansüstü başvurularda ve akademik kadrolarda yabancı dil puanı olarak kullanılır. Sağlık, Sosyal ve Fen Bilimleri olmak üzere üç alanda yapılır.</p>
+<h2>Kelimeye nereden başlamalı?</h2><ol><li><b>Alanının listesini aç.</b> {" ".join(f'<a href="/yokdil-{s}-kelimeleri.html">{l}</a>'+("," if s!="fen" else ".") for l,i,s in CATS.values())} En yeni yıldan geriye doğru git.</li>
+<li><b>Günde 10 yeni kelime ekle.</b> Her birinin örnek cümlesini oku, sesini dinle.</li><li><b>Ertesi gün tekrar et.</b> <a href="/calis.html#/tekrar">Günlük Tekrar</a> bildiklerini seyrek, bilmediklerini sık sorar.</li>
+<li><b>Bağlaçları ayrı çalış.</b> <a href="/baglaclar.html">{len(BAG)} bağlacın</a> anlamını bilmek, cümle ve paragraf sorularında işine yarar.</li><li><b>Son haftalarda test çöz.</b> <a href="/calis.html#/test">Cümle tamamlama testi</a> kelimeyi bağlam içinde sorar.</li></ol>
+<h2>Sık sorulanlar</h2>{"".join(f"<h3>{q}</h3><p>{a}</p>" for q,a in SSS)}<p class="eylem"><a class="dugme" href="/calis.html">Çalışmaya Başla</a></p>{reklam("alt")}</article>{yan()}</div>'''
+yayinla('yokdil-rehberi.html',rehber,'YÖKDİL 2027 Ne Zaman? Sınav Tarihleri ve Kelime Rehberi','YÖKDİL 2027 başvuru, sınav ve sonuç tarihleri, soru sayısı, süre ve kelime çalışma planı. Sağlık, Sosyal ve Fen kelime listeleri.',0.9,active='rehber',ads=True)
 
-# ---- LEGAL ----
-TERMS='''<h1>Kullanım Şartları</h1><p class="upd"><strong>Son Güncelleme:</strong> 12 Ağustos 2025</p>
-<p>Bu kullanım şartları, <strong>Çıkmış Kelimeler: YÖKDİL</strong> ("Uygulama") tarafından sunulan hizmetlerin kullanımını düzenler. Uygulamayı indirerek veya kullanarak, bu şartları okuduğunuzu, anladığınızı ve kabul ettiğinizi beyan etmiş olursunuz.</p>
-<h2>1. Hizmetin Tanımı</h2><p>Çıkmış Kelimeler: YÖKDİL, kullanıcılara YÖKDİL sınavı hazırlık sürecinde yardımcı olmak amacıyla hazırlanmış bir uygulamadır. Kelime listeleri, alıştırmalar, testler ve ek özellikler sunabilir.</p>
-<h2>2. Kullanım Koşulları</h2><ul><li>Uygulama yalnızca kişisel ve ticari olmayan amaçlar için kullanılabilir.</li><li>İçerikler kopyalanamaz, çoğaltılamaz, satılamaz veya dağıtılamaz.</li><li>Tersine mühendislik veya kaynak kodu elde etmeye çalışmak yasaktır.</li><li>Yürürlükteki tüm yasalara uyulması zorunludur.</li></ul>
-<h2>3. Uygulama İçi Satın Alma</h2><ul><li>Satın alma işlemleri Google Play Store üzerinden gerçekleştirilir.</li><li>Geliştirici, kullanıcıların ödeme bilgilerini görmez veya saklamaz.</li><li>Satın almalar Google Play İade Politikası'na tabidir.</li></ul>
-<h2>4. Reklamlar</h2><p>Uygulamada Google AdMob veya benzeri reklam ağları aracılığıyla reklam gösterilebilir.</p>
-<h2>5. Fikri Mülkiyet</h2><p>Uygulama içeriği, tasarımı, metinleri ve yazılım kodları geliştiriciye aittir. İzinsiz kullanım yasaktır.</p>
-<h2>6. Sorumluluk Reddi</h2><ul><li>Uygulama "olduğu gibi" sunulur, garanti verilmez.</li><li>Oluşabilecek zararlardan geliştirici sorumlu tutulamaz.</li></ul>
-<h2>7. Üçüncü Taraf Hizmetler</h2><p>Google AdMob ve Google Play Faturalandırma kendi şartlarına tabidir.</p>
-<h2>8. Değişiklikler</h2><p>Geliştirici şartları önceden bildirmeden değiştirebilir.</p>
-<h2>9. İletişim</h2><p>💬 Destek: <a href="mailto:%s">%s</a></p>''' % (MAIL,MAIL)
-PRIV='''<h1>Gizlilik Politikası</h1><p class="upd"><strong>Son Güncelleme:</strong> 12 Ağustos 2025</p>
-<p>Bu gizlilik politikası, <strong>Çıkmış Kelimeler: YÖKDİL</strong> tarafından hangi verilerin nasıl işlendiğini açıklar.</p>
-<h2>1. Toplanan Bilgiler</h2><div class="notice"><strong>Uygulama, kullanıcılardan herhangi bir kişisel veri talep etmez ve toplamaz.</strong> İsim, e-posta, telefon, konum gibi bilgiler istenmez ve kaydedilmez.</div>
-<h2>2. Yerel Depolama</h2><p>Veriler yalnızca cihazınızda yerel olarak saklanır:</p><ul><li>Uygulama ayarları</li><li>Kullanıcı tercihleri</li><li>Öğrenme ilerlemeniz</li><li>Kaydedilen kelimeler ve notlar</li></ul><p><strong>Bu bilgiler cihazınızdan dışarı aktarılmaz.</strong></p>
-<h2>3. Reklamlar</h2><p>Uygulama Google AdMob aracılığıyla reklam gösterebilir. Daha fazla bilgi: <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google Gizlilik Politikası</a>.</p>
-<h2>4. Uygulama İçi Satın Alma</h2><p>Satın almalar Google Play Store üzerinden güvenle yapılır. Geliştirici ödeme bilgilerini görmez ve saklamaz.</p>
-<h2>5. Üyelik</h2><p>Üyelik veya hesap oluşturma zorunluluğu yoktur. Tüm özellikler anonim kullanılabilir.</p>
-<h2>6. Sorumluluk Reddi</h2><p>Uygulama "olduğu gibi" sunulur. Kullanım kullanıcı sorumluluğundadır.</p>
-<h2>7. Üçüncü Taraf Hizmetler</h2><p>Google AdMob ve Google Play Faturalandırma'nın kendi gizlilik politikaları geçerlidir.</p>
-<h2>8. Değişiklikler</h2><p>Gizlilik politikası zaman zaman güncellenebilir.</p>
-<h2>9. İletişim</h2><p>💬 Destek: <a href="mailto:%s">%s</a></p>''' % (MAIL,MAIL)
-write('kullanim-sartlari.html',page(f'<div class="wrap"><div class="legal">{TERMS}</div></div>',
-      'Kullanım Şartları — Çıkmış Kelimeler','Çıkmış Kelimeler YÖKDİL uygulaması kullanım şartları.',BASE+'/kullanim-sartlari.html'))
-write('gizlilik.html',page(f'<div class="wrap"><div class="legal">{PRIV}</div></div>',
-      'Gizlilik Politikası — Çıkmış Kelimeler','Çıkmış Kelimeler YÖKDİL uygulaması gizlilik politikası. Kişisel veri toplanmaz.',BASE+'/gizlilik.html'))
+# ---- yasal ----
+PRIV=f'''<h1>Gizlilik politikası</h1><p class="soluk">Son güncelleme: {GUNCEL}</p>
+<p>Bu metin, <strong>YÖKDİL Pusula</strong> (eski adıyla Çıkmış Kelimeler) Android uygulamasını ve cikmiskelimeler.com.tr sitesini kapsar.</p>
+<h2>Kısaca</h2><p class="kutu">Senden ad, e-posta ya da telefon istemeyiz, üyelik yoktur. Çalışma kayıtların cihazında kalır. Uygulama reklam gösterdiği için Google AdMob bazı verileri işler; bunlar aşağıda yazılıdır.</p>
+<h2>Cihazında kalan bilgiler</h2><p>Kaydettiğin kelimeler, notlar, kendi kartların, günlük tekrar ve kamp ilerlemen, tema ve alan seçimin yalnız cihazında saklanır. Bize gönderilmez. Uygulamayı ya da tarayıcı verilerini silersen bu kayıtlar da silinir.</p>
+<h2>Uygulamadaki reklamlar (Google AdMob)</h2><p>Google AdMob, reklam göstermek, reklam ölçümü yapmak ve sahteciliği önlemek için şu verileri toplayabilir ve paylaşabilir:</p>
+<ul><li>IP adresinden tahmin edilen yaklaşık konum</li><li>Reklam kimliği gibi cihaz tanımlayıcıları</li><li>Uygulama ve reklam etkileşimleri</li><li>Çökme kayıtları ve performans verileri</li></ul>
+<p>Veriler aktarılırken şifrelenir. Android'de Ayarlar, Gizlilik, Reklamlar bölümünden reklam kimliğini silebilirsin. Premium kullananlara reklam gösterilmez.</p>
+<h2>Sitedeki reklamlar (Google AdSense)</h2><p>Sitede Google AdSense reklamları gösterilebilir. Reklam gösterildiğinde Google ve diğer üçüncü taraf sağlayıcılar, bu siteye ve başka sitelere yaptığın önceki ziyaretlere göre reklam sunmak için çerez kullanabilir. Kişiselleştirilmiş reklamları <a href="https://adssettings.google.com" rel="noopener" target="_blank">Google Reklam Ayarları</a> sayfasından kapatabilirsin.</p>
+<p>Ayrıntı: <a href="https://policies.google.com/technologies/partner-sites?hl=tr" rel="noopener" target="_blank">Google, iş ortağı sitelerden gelen verileri nasıl kullanır</a> ve <a href="https://policies.google.com/privacy?hl=tr" rel="noopener" target="_blank">Google Gizlilik Politikası</a>.</p>
+<h2>Sitenin barındırılması</h2><p>Site GitHub Pages üzerinde yayınlanır. GitHub, güvenlik için ziyaretçilerin IP adresini kaydedebilir. Notlarını PDF olarak indirdiğinde PDF aracı cdnjs.cloudflare.com adresinden yüklenir; notunun içeriği gönderilmez.</p>
+<h2>Satın alma</h2><p>Premium, Google Play üzerinden satılır. Ödeme bilgilerini görmeyiz ve saklamayız. Uygulama yalnız satın almanın geçerli olup olmadığını Google Play'den öğrenir.</p>
+<h2>Değişiklikler ve iletişim</h2><p>Bu metin değişirse yukarıdaki tarih güncellenir. Soruların ve verilerinle ilgili isteklerin için: <a href="mailto:{MAIL}">{MAIL}</a></p>'''
+TERMS=f'''<h1>Kullanım şartları</h1><p class="soluk">Son güncelleme: {GUNCEL}</p>
+<p>Bu şartlar, <strong>YÖKDİL Pusula</strong> (eski adıyla Çıkmış Kelimeler) uygulaması ve cikmiskelimeler.com.tr sitesi için geçerlidir. Kullanmaya devam ederek bu şartları kabul etmiş olursun.</p>
+<h2>Hizmet</h2><p>YÖKDİL'e hazırlananlar için kelime listeleri, örnek cümleler, testler ve tekrar aracı sunulur. Bağımsız bir çalışma aracıdır; ÖSYM ya da başka bir resmî kurumla bağı yoktur ve sınav sonucuna dair garanti vermez.</p>
+<h2>Kullanım</h2><ul><li>İçerik kişisel çalışman içindir; toplu olarak kopyalanamaz, satılamaz ve dağıtılamaz.</li><li>Yürürlükteki yasalara uygun kullanılmalıdır.</li></ul>
+<h2>Satın alma</h2><p>Premium, uygulama içinden Google Play ile satın alınır ve Google Play iade kurallarına tabidir. Abonelikler iptal edilene kadar yenilenir; iptal Google Play'deki abonelikler sayfasından yapılır.</p>
+<h2>Reklamlar</h2><p>Uygulamada Google AdMob, sitede Google AdSense reklamları gösterilebilir.</p>
+<h2>Sorumluluk</h2><p>İçerik özenle hazırlanır, yine de hata olabilir. Hizmet olduğu gibi sunulur. Bir hata görürsen bize yaz.</p>
+<h2>İletişim</h2><p><a href="mailto:{MAIL}">{MAIL}</a></p>'''
+yayinla('gizlilik.html',f'<div class="wrap legal">{PRIV}</div>','Gizlilik Politikası | YÖKDİL Pusula','YÖKDİL Pusula uygulaması ve cikmiskelimeler.com.tr sitesinin gizlilik politikası.',0.3)
+yayinla('kullanim-sartlari.html',f'<div class="wrap legal">{TERMS}</div>','Kullanım Şartları | YÖKDİL Pusula','YÖKDİL Pusula uygulaması ve sitesinin kullanım şartları.',0.3)
 
-# ---- SITEMAP ----
-sm='<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
-for u,p in urls:
-    sm+=f'  <url><loc>{BASE}{u}</loc><lastmod>{TODAY}</lastmod><priority>{p}</priority></url>\n'
-sm+='</urlset>\n'
-write('sitemap.xml',sm)
-open(os.path.join(DIST,'robots.txt'),'w').write(f'User-agent: *\nAllow: /\n\nSitemap: {BASE}/sitemap.xml\n')
-
-print('OK — üretilen sayfa:',sum(len(files) for _,_,files in os.walk(DIST)),'dosya')
-print('kelime sayfasi:',len(urls)-6,'· toplam kelime:',total+len(data["conjunctions"]))
+# ---- teknik dosyalar ----
+write('sitemap.xml','<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+''.join(f'  <url><loc>{BASE}{u}</loc><lastmod>{TODAY}</lastmod><priority>{p}</priority></url>\n' for u,p in urls)+'</urlset>\n')
+write('robots.txt',f'User-agent: *\nAllow: /\n\nSitemap: {BASE}/sitemap.xml\n')
+if RK['yayinci']:
+    satir=f'google.com, {RK["yayinci"].replace("ca-","")}, DIRECT, f08c47fec0942fa0\n'
+    write('ads.txt',satir); write('app-ads.txt',satir)
+write('sw.js',open(os.path.join(ROOT,'sw.js'),encoding='utf-8').read().replace('__V__',V))
+print('sayfa',len(urls),'farklı kelime',TUM,'reklam','önizleme' if ONIZLE else ('açık' if RK['acik'] else 'kapalı'))

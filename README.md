@@ -1,30 +1,16 @@
-# 📚 Çıkmış Kelimeler — YÖKDİL / YDS Exam Prep App
+# YÖKDİL Pusula sitesi
 
-A mobile exam-prep app for Turkey's **YÖKDİL / YDS** English exams: past-exam vocabulary by field & year, conjunctions, quizzes, flashcards and a daily study mode — built with **React Native**.
+[cikmiskelimeler.com.tr](https://cikmiskelimeler.com.tr): YÖKDİL Sağlık, Sosyal ve Fen kelimeleri, kelime kartları, testler ve günlük tekrar.
 
-**📲 Live on Google Play:** https://play.google.com/store/apps/details?id=com.yokdilappnew
+Android uygulaması: [Google Play](https://play.google.com/store/apps/details?id=com.yokdilappnew)
 
----
+## Geliştirme
 
-## ✨ Features
-- 📖 **Past-exam vocabulary** grouped by field (Health, Social, Science…) and by year (600+ words per field)
-- 🃏 **Flashcards** — tap to translate, example sentences, swipe to browse
-- 🎮 **Word Hunt & Quiz** — test/quiz practice with scoring and progress
-- 🔗 **Conjunctions (Bağlaçlar)** — 90+ YÖKDİL conjunctions with meanings and example sentences
-- 📝 **My Cards** — build your own custom word collection
-- ⛺ **Camp Mode** — set a daily goal and study every day
-- 🌙 Offline study, dark mode, personal notes
+```
+sh web/derle.sh        # çalışma ekranını derler, siteyi dist/ içine üretir
+npx gh-pages -d dist   # yayınlar
+```
 
-## 🖼️ Screenshots
-| Home | Quiz | Conjunctions | Flashcard |
-|:---:|:---:|:---:|:---:|
-| <img src="screenshots/home.jpg" width="200"/> | <img src="screenshots/quiz.jpg" width="200"/> | <img src="screenshots/conjunctions.jpg" width="200"/> | <img src="screenshots/flashcard.jpg" width="200"/> |
-
-## 🛠️ Tech Stack
-**React Native · TypeScript** · offline word database (1,000+ entries) · HTML-to-PDF export · in-app purchases (IAP) · AdMob · push notifications
-
-## 🔒 Notes
-Signing keys/keystores and AdMob unit IDs are **not** included in this repository.
-
----
-*Developer: [Hasan Mertkan Fırlar](https://github.com/MertkanFirlar) — designed and shipped end-to-end.*
+- `web/build.py`: sayfa üretici, `web/data.json`: kelimeler
+- `web/src/`: çalışma ekranı (TypeScript)
+- `web/reklam.json`: reklam ayarı (kapalı)
